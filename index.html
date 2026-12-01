@@ -385,9 +385,18 @@ async function flush(){
   flushing=false; setStatus();
 }
 
-function setDay(d){ viewDay=d; $('day').value=d; server=[]; loaded=false; loadErr=false; render(); load(); }
+function setDay(d){ viewDay=d; if(typeof followToday!=='undefined') followToday=(d===dayKey(new Date())); $('day').value=d; server=[]; loaded=false; loadErr=false; render(); load(); }
+
+function showRetry(code){
+  lastEl.hidden=false; lastEl.className='err'; lastEl.textContent='';
+  const a=document.createElement('div'); a.className='no'; a.style.fontSize='clamp(40px,9vw,80px)'; a.textContent='請再刷一次';
+  const b=document.createElement('div'); b.className='msg'; b.textContent='✕ 這個條碼無法判讀日期與領藥號，沒有記錄。讀到的內容：'+code;
+  lastEl.append(a,b);
+  lastEl.classList.remove('flash'); void lastEl.offsetWidth; lastEl.classList.add('flash');
+}
 
 function record(code){
+  if(!parse(code)){ showRetry(code); return; }
   const now=Date.now(), day=dayKey(new Date(now));
   if(viewDay!==day) setDay(day);
   const prev=rows().filter(r=>r.code===code);
@@ -487,6 +496,10 @@ const SEED=[
 let lastOther=0;
 ['keydown','input','mousedown','touchstart','change'].forEach(ev=>document.addEventListener(ev,e=>{ if(e.target!==codeEl) lastOther=Date.now(); },true));
 setInterval(()=>{ if(document.activeElement!==codeEl && Date.now()-lastOther>2500) codeEl.focus(); },500);
+
+/* 換日自動重置：畫面停在「今天」時，過了午夜自動切到新的一天（舊紀錄仍保留，可用日期查回） */
+let followToday=true;
+setInterval(()=>{ const t=dayKey(new Date()); if(followToday && viewDay!==t){ setDay(t); lastEl.hidden=true; } },20000);
 
 /* ---- 啟動 ---- */
 $('day').value=viewDay;
