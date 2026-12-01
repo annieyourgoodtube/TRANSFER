@@ -130,7 +130,7 @@ tr:last-child td{border-bottom:0}
   <section class="card scan r-v" id="scanbox">
     <div class="now" id="now">目前身分：師兄姊(志工)</div>
     <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="請刷入藥袋條碼（或手動輸入後按 Enter）" autofocus>
-    <div class="hint">游標停在輸入框即可連續刷入；請使用英數輸入法。</div>
+    <div class="hint">游標停在輸入框即可連續刷入；游標離開後約 2～3 秒會自動跳回。請使用英數輸入法。</div>
     <div id="last" hidden></div>
   </section>
 
@@ -157,6 +157,14 @@ tr:last-child td{border-bottom:0}
 <script type="text/plain" id="gs">
 const SHEET_NAME = '刷入紀錄';
 const HEAD = ['ID', '刷入日期', '刷入時間', '條碼', '藥袋日期', '領藥號', '身分', '時間戳'];
+function testWrite() {
+  const t = new Date();
+  put_(sheet_(), [['TEST-' + t.getTime(), fmt_(t, 'yyyy-MM-dd'), fmt_(t, 'HH:mm:ss'), '測試資料', '', '', '測試', String(t.getTime())]]);
+}
+function fmt_(d, f) { return Utilities.formatDate(d, 'Asia/Taipei', f); }
+function put_(sh, rows) {
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD.length).setNumberFormat('@').setValues(rows);
+}
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(SHEET_NAME);
@@ -165,6 +173,8 @@ function sheet_() {
     sh.getRange(1, 1, sh.getMaxRows(), HEAD.length).setNumberFormat('@');
     sh.appendRow(HEAD);
     sh.setFrozenRows(1);
+    sh.hideColumns(1);
+    sh.hideColumns(HEAD.length);
   }
   return sh;
 }
@@ -179,15 +189,11 @@ function doGet(e) {
   try {
     const p = (e && e.parameter) || {};
     if (p.action === 'bulk') return bulk_(String(p.data || ''));
-    const day = String(p.day || '');
-    const sh = sheet_();
-    const n = sh.getLastRow();
-    const rows = [];
+    const sh = sheet_(), n = sh.getLastRow(), rows = [];
     if (n > 1) {
-      const v = sh.getRange(2, 1, n - 1, HEAD.length).getDisplayValues();
-      for (let i = 0; i < v.length; i++) {
-        if (v[i][1] === day) rows.push({ id: v[i][0], code: v[i][3], role: v[i][6], ts: Number(v[i][7]) });
-      }
+      sh.getRange(2, 1, n - 1, HEAD.length).getDisplayValues().forEach(function (v) {
+        if (v[1] === String(p.day || '')) rows.push({ id: v[0], code: v[3], role: v[6], ts: Number(v[7]) });
+      });
     }
     return out_({ ok: true, rows: rows });
   } catch (err) {
@@ -196,54 +202,41 @@ function doGet(e) {
 }
 function bulk_(data) {
   const lock = LockService.getScriptLock();
-  let added = 0, skipped = 0;
+  let msg = '';
   try {
     lock.waitLock(20000);
-    const sh = sheet_();
-    const ids = ids_(sh);
-    const rows = [];
+    const sh = sheet_(), ids = ids_(sh), rows = [];
+    let skip = 0;
     data.split(',').forEach(function (it) {
       const f = it.split('~');
       if (f.length < 4 || !f[0]) return;
-      if (ids.indexOf(f[0]) >= 0) { skipped++; return; }
+      if (ids.indexOf(f[0]) >= 0) { skip++; return; }
       ids.push(f[0]);
-      const code = decodeURIComponent(f[1]);
-      const ts = Number(f[3]);
-      const d = new Date(ts);
+      const code = decodeURIComponent(f[1]), d = new Date(Number(f[3]));
       const m = /^[A-Za-z](\d{6})(\d+(?:-\d+)*)/.exec(code);
       const role = f[2] === 's' ? '書記' : (f[2] === 'v' ? '師兄姊(志工)' : '');
-      rows.push([f[0], Utilities.formatDate(d, 'Asia/Taipei', 'yyyy-MM-dd'), Utilities.formatDate(d, 'Asia/Taipei', 'HH:mm:ss'), code, m ? '20' + m[1] : '', m ? m[2] : '', role, String(ts)]);
+      rows.push([f[0], fmt_(d, 'yyyy-MM-dd'), fmt_(d, 'HH:mm:ss'), code, m ? '20' + m[1] : '', m ? m[2] : '', role, f[3]]);
     });
-    if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD.length).setNumberFormat('@').setValues(rows);
-    added = rows.length;
+    if (rows.length) put_(sh, rows);
+    msg = '已寫入「' + SpreadsheetApp.getActiveSpreadsheet().getName() + '」' + rows.length + ' 筆，略過已存在 ' + skip + ' 筆';
   } catch (err) {
-    return HtmlService.createHtmlOutput('<div style="font:18px sans-serif;padding:40px"><h2>寫入失敗</h2><p>' + String(err).replace(/</g, '&lt;') + '</p></div>');
+    msg = '寫入失敗：' + String(err);
   } finally {
     try { lock.releaseLock(); } catch (x) {}
   }
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  return HtmlService.createHtmlOutput('<div style="font:20px sans-serif;padding:40px;text-align:center"><h2>已寫入試算表 ' + added + ' 筆</h2><p>先前已存在、略過 ' + skipped + ' 筆。</p><p>寫入位置：「' + ss.getName().replace(/</g, '&lt;') + '」的「' + SHEET_NAME + '」分頁</p><p><a target="_blank" href="' + ss.getUrl() + '">開啟這份試算表</a></p></div>');
+  return HtmlService.createHtmlOutput('<h2 style="font-family:sans-serif;padding:40px">' + msg.replace(/</g, '&lt;') + '</h2>');
 }
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
-    const d = JSON.parse(e.postData.contents);
-    const sh = sheet_();
-    const ids = ids_(sh);
+    const d = JSON.parse(e.postData.contents), sh = sheet_(), i = ids_(sh).indexOf(String(d.id));
     if (d.action === 'add') {
-      if (ids.indexOf(String(d.id)) < 0) {
-        const row = [d.id, d.day, d.time, d.code, d.pdate, d.no, d.role, d.ts].map(function (x) { return String(x == null ? '' : x); });
-        sh.getRange(sh.getLastRow() + 1, 1, 1, HEAD.length).setNumberFormat('@').setValues([row]);
-      }
-      return out_({ ok: true });
-    }
-    if (d.action === 'delete') {
-      const i = ids.indexOf(String(d.id));
+      if (i < 0) put_(sh, [[d.id, d.day, d.time, d.code, d.pdate, d.no, d.role, d.ts].map(function (x) { return String(x == null ? '' : x); })]);
+    } else if (d.action === 'delete') {
       if (i >= 0) sh.deleteRow(i + 2);
-      return out_({ ok: true });
-    }
-    return out_({ ok: false, error: 'unknown action' });
+    } else return out_({ ok: false, error: 'unknown action' });
+    return out_({ ok: true });
   } catch (err) {
     return out_({ ok: false, error: String(err) });
   } finally {
@@ -256,7 +249,7 @@ function doPost(e) {
 /* ============================================================
    ↓↓↓ 把 Apps Script「網頁應用程式網址」貼在引號內（結尾 /exec）
    ============================================================ */
-const API_URL = 'https://script.google.com/macros/s/AKfycbyR4MJcrt1eYO8ALXXghTCv0-l-G1GXPF-bb2oLwniBXvzoP6Op28m8ajUX5Sh4rFpO/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyAmS2i72g10Py3MxnfPwuHcdXdY4RzQsw7anPJ6_RsUltDVVmWlABNvaPGCjmabSYc/exec';
 
 (function(){
 const $ = id => document.getElementById(id);
@@ -480,15 +473,20 @@ const SEED=[
   {id:'mx4ok4pe-avn87w', code:'O26120113849*1',   role:'師兄姊(志工)', ts:1796128541906}
 ];
 (function(){
-  let done=false; try{ done=!!localStorage.getItem('erSeedDone.v2'); }catch(e){}
+  let done=false; try{ done=!!localStorage.getItem('erSeedDone.v3'); }catch(e){}
   if(done) return;
   SEED.forEach(x=>{
     if(pending.some(q=>q.id===x.id)) return;
     const p=parse(x.code);
     pending.push({action:'add', id:x.id, day:dayKey(new Date(x.ts)), time:fmtTime(x.ts), code:x.code, pdate:p?p.date:'', no:p?p.no:'', role:x.role, ts:x.ts});
   });
-  saveQ(); try{ localStorage.setItem('erSeedDone.v2','1'); }catch(e){}
+  saveQ(); try{ localStorage.setItem('erSeedDone.v3','1'); }catch(e){}
 })();
+
+/* 游標自動回到刷入框：離開輸入框後約 2.5 秒沒有操作就強制跳回 */
+let lastOther=0;
+['keydown','input','mousedown','touchstart','change'].forEach(ev=>document.addEventListener(ev,e=>{ if(e.target!==codeEl) lastOther=Date.now(); },true));
+setInterval(()=>{ if(document.activeElement!==codeEl && Date.now()-lastOther>2500) codeEl.focus(); },500);
 
 /* ---- 啟動 ---- */
 $('day').value=viewDay;
