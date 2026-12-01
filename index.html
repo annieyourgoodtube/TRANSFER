@@ -43,6 +43,9 @@ h1{font-size:clamp(17px,4.3vw,40px);margin:0;font-weight:700;letter-spacing:.02e
 #last .no small{display:block;font:500 15px "Noto Sans TC",sans-serif;opacity:.8}
 #last .when{font:700 clamp(22px,4.6vw,40px)/1.15 Arial,Helvetica,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 #last .when small{display:block;font:500 14px "Noto Sans TC",sans-serif;letter-spacing:0;opacity:.8}
+#last .top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 32px}
+#last .top .no{margin-bottom:0}
+#last .top .when{padding-bottom:.35em}
 #last .msg{font-size:15px;font-weight:500;margin-top:6px}
 .flash{animation:flash .45s ease}
 @keyframes flash{0%{transform:scale(1.015);filter:brightness(1.15)}100%{transform:none;filter:none}}
@@ -152,31 +155,31 @@ tr:last-child td{border-bottom:0}
 </div>
 
 <script type="text/plain" id="gs">
-// 急診藥局 第二院區身心科傳送藥品紀錄 — Google 試算表後端
-// 部署：網頁應用程式／執行身分「我」／存取權「所有人」
 const SHEET_NAME = '刷入紀錄';
 const HEAD = ['ID', '刷入日期', '刷入時間', '條碼', '藥袋日期', '領藥號', '身分', '時間戳'];
-
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) sh = ss.insertSheet(SHEET_NAME);
   if (sh.getLastRow() === 0) {
-    sh.getRange(1, 1, sh.getMaxRows(), HEAD.length).setNumberFormat('@'); // 全部存成文字，避免條碼／領藥號被改寫
+    sh.getRange(1, 1, sh.getMaxRows(), HEAD.length).setNumberFormat('@');
     sh.appendRow(HEAD);
     sh.setFrozenRows(1);
   }
   return sh;
 }
-
 function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
-
-// 讀取某一天的紀錄：?day=2026-12-01
+function ids_(sh) {
+  const n = sh.getLastRow();
+  return n > 1 ? sh.getRange(2, 1, n - 1, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+}
 function doGet(e) {
   try {
-    const day = String((e && e.parameter && e.parameter.day) || '');
+    const p = (e && e.parameter) || {};
+    if (p.action === 'bulk') return bulk_(String(p.data || ''));
+    const day = String(p.day || '');
     const sh = sheet_();
     const n = sh.getLastRow();
     const rows = [];
@@ -191,20 +194,47 @@ function doGet(e) {
     return out_({ ok: false, error: String(err) });
   }
 }
-
-// 新增／刪除一筆
+function bulk_(data) {
+  const lock = LockService.getScriptLock();
+  let added = 0, skipped = 0;
+  try {
+    lock.waitLock(20000);
+    const sh = sheet_();
+    const ids = ids_(sh);
+    const rows = [];
+    data.split(',').forEach(function (it) {
+      const f = it.split('~');
+      if (f.length < 4 || !f[0]) return;
+      if (ids.indexOf(f[0]) >= 0) { skipped++; return; }
+      ids.push(f[0]);
+      const code = decodeURIComponent(f[1]);
+      const ts = Number(f[3]);
+      const d = new Date(ts);
+      const m = /^[A-Za-z](\d{6})(\d+(?:-\d+)*)/.exec(code);
+      const role = f[2] === 's' ? '書記' : (f[2] === 'v' ? '師兄姊(志工)' : '');
+      rows.push([f[0], Utilities.formatDate(d, 'Asia/Taipei', 'yyyy-MM-dd'), Utilities.formatDate(d, 'Asia/Taipei', 'HH:mm:ss'), code, m ? '20' + m[1] : '', m ? m[2] : '', role, String(ts)]);
+    });
+    if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD.length).setNumberFormat('@').setValues(rows);
+    added = rows.length;
+  } catch (err) {
+    return HtmlService.createHtmlOutput('<div style="font:18px sans-serif;padding:40px"><h2>寫入失敗</h2><p>' + String(err).replace(/</g, '&lt;') + '</p></div>');
+  } finally {
+    try { lock.releaseLock(); } catch (x) {}
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return HtmlService.createHtmlOutput('<div style="font:20px sans-serif;padding:40px;text-align:center"><h2>已寫入試算表 ' + added + ' 筆</h2><p>先前已存在、略過 ' + skipped + ' 筆。</p><p>寫入位置：「' + ss.getName().replace(/</g, '&lt;') + '」的「' + SHEET_NAME + '」分頁</p><p><a target="_blank" href="' + ss.getUrl() + '">開啟這份試算表</a></p></div>');
+}
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     const d = JSON.parse(e.postData.contents);
     const sh = sheet_();
-    const n = sh.getLastRow();
-    const ids = n > 1 ? sh.getRange(2, 1, n - 1, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+    const ids = ids_(sh);
     if (d.action === 'add') {
-      if (ids.indexOf(String(d.id)) < 0) { // 同一筆重送不會重複寫入
+      if (ids.indexOf(String(d.id)) < 0) {
         const row = [d.id, d.day, d.time, d.code, d.pdate, d.no, d.role, d.ts].map(function (x) { return String(x == null ? '' : x); });
-        sh.getRange(n + 1, 1, 1, HEAD.length).setNumberFormat('@').setValues([row]);
+        sh.getRange(sh.getLastRow() + 1, 1, 1, HEAD.length).setNumberFormat('@').setValues([row]);
       }
       return out_({ ok: true });
     }
@@ -226,7 +256,7 @@ function doPost(e) {
 /* ============================================================
    ↓↓↓ 把 Apps Script「網頁應用程式網址」貼在引號內（結尾 /exec）
    ============================================================ */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxwT6R7ZwAoqDPTujAiDMxfyB8FCpayEUTt7q3PGmRBg8C5MSPQ2jCUdSgKWYo9Or0C/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyR4MJcrt1eYO8ALXXghTCv0-l-G1GXPF-bb2oLwniBXvzoP6Op28m8ajUX5Sh4rFpO/exec';
 
 (function(){
 const $ = id => document.getElementById(id);
@@ -279,10 +309,11 @@ function rows(){
 function showLast(cls, code, msg, ts){
   const pp=code?parse(code):null;
   lastEl.hidden=false; lastEl.className=cls; lastEl.textContent='';
-  const line=(c,label,text)=>{ const d=document.createElement('div'); d.className=c; if(label){ const sm=document.createElement('small'); sm.textContent=label; d.appendChild(sm); } d.append(text); lastEl.appendChild(d); };
-  if(pp) line('no','領藥號',pp.no);
-  else if(code){ line('big','',code); msg+='　（無法判讀日期／領藥號）'; }
-  if(ts) line('when','刷入時間',dayKey(new Date(ts))+' '+fmtTime(ts));
+  const top=document.createElement('div'); top.className='top'; lastEl.appendChild(top);
+  const line=(c,label,text,par)=>{ const d=document.createElement('div'); d.className=c; if(label){ const sm=document.createElement('small'); sm.textContent=label; d.appendChild(sm); } d.append(text); (par||lastEl).appendChild(d); };
+  if(pp) line('no','領藥號',pp.no,top);
+  else if(code){ line('big','',code,top); msg+='　（無法判讀日期／領藥號）'; }
+  if(ts) line('when','刷入時間',dayKey(new Date(ts))+' '+fmtTime(ts),top);
   line('msg','',(pp?'藥袋日期 '+pp.date+'　':'')+msg);
   lastEl.classList.remove('flash'); void lastEl.offsetWidth; lastEl.classList.add('flash');
 }
