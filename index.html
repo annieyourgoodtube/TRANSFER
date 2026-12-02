@@ -87,7 +87,7 @@ tr:last-child td{border-bottom:0}
 .scan{border:2px solid var(--c);border-top-width:8px}
 .scan #code{border-color:var(--c)}
 .scan #code:focus{box-shadow:0 0 0 4px var(--cs)}
-.now{font-weight:700;color:var(--c);font-size:15px}
+.now{font-weight:700;color:var(--c);font-size:clamp(22px,4vw,32px);line-height:1.3}
 .rtag{font-size:12px;font-weight:500;padding:2px 9px;border-radius:999px;background:var(--cs);color:var(--c)}
 [hidden]{display:none!important}
 .setup{margin-bottom:16px;border:2px solid var(--warn);background:var(--warn-bg)}
@@ -119,7 +119,7 @@ tr:last-child td{border-bottom:0}
     <ol>
       <li>開一個新的 Google 試算表 →「擴充功能」→「Apps Script」。</li>
       <li>把下方程式碼整段貼上（取代原本內容）並儲存。</li>
-      <li>「部署」→「新增部署作業」→ 類型選「網頁應用程式」；執行身分選「我」，存取權選「所有人」→ 部署並授權。</li>
+      <li>「部署」→「新增部署作業」→ 類型選「網頁應用程式」；執行身份選「我」，存取權選「所有人」→ 部署並授權。</li>
       <li>複製「網頁應用程式網址」（結尾是 /exec），貼到本檔案最上方的 <code>API_URL = ''</code> 引號內，存檔後上傳 GitHub Pages。</li>
     </ol>
     <textarea id="gsbox" readonly></textarea>
@@ -127,15 +127,15 @@ tr:last-child td{border-bottom:0}
   </section>
 
   <div class="role">
-    <span>身分</span>
-    <div class="seg" id="role" role="group" aria-label="身分">
+    <span>身份</span>
+    <div class="seg" id="role" role="group" aria-label="身份">
       <button type="button" class="r-v" data-role="師兄姊(志工)" aria-pressed="true">師兄姊(志工)</button>
       <button type="button" class="r-s" data-role="書記" aria-pressed="false">書記</button>
     </div>
   </div>
 
   <section class="card scan r-v" id="scanbox">
-    <div class="now" id="now">目前身分：師兄姊(志工)</div>
+    <div class="now" id="now">目前身份：師兄姊(志工)</div>
     <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="請刷入藥袋條碼（刷完自動送出）" autofocus>
     <div class="hint">游標停在輸入框即可連續刷入；游標離開後約 2～3 秒會自動跳回。請使用英數輸入法。</div>
     <div id="last" hidden></div>
@@ -153,7 +153,7 @@ tr:last-child td{border-bottom:0}
 
   <section class="card tablebox" style="margin-top:10px">
     <table>
-      <thead><tr><th>#</th><th>刷入日期時間</th><th>條碼</th><th>藥袋日期</th><th>領藥號</th><th>身分</th><th></th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>刷入日期時間</th><th>條碼</th><th>藥袋日期</th><th>領藥號</th><th>身份</th><th></th><th></th></tr></thead>
       <tbody id="tb"></tbody>
     </table>
     <div id="empty" class="empty">讀取中…</div>
@@ -432,7 +432,7 @@ function askDelete(btn,r){
 }
 
 function exportRows(sep, excel){
-  const head=['序號','刷入日期','刷入時間','條碼','藥袋日期','領藥號','身分'];
+  const head=['序號','刷入日期','刷入時間','條碼','藥袋日期','領藥號','身份'];
   const asc=rows().reverse();
   const esc=v=>{ v=String(v); return sep===',' ? '"'+v.replace(/"/g,'""')+'"' : v.replace(/[\t\r\n]/g,' '); };
   const txt=v=> excel ? '="'+String(v).replace(/"/g,'""')+'"' : v;
@@ -455,7 +455,7 @@ $('role').addEventListener('click',e=>{
   const b=e.target.closest('button[data-role]'); if(!b) return;
   role=b.dataset.role;
   $('scanbox').className='card scan '+(role==='書記'?'r-s':'r-v');
-  $('now').textContent='目前身分：'+role;
+  $('now').textContent='目前身份：'+role;
   $('role').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed', x===b?'true':'false'));
   codeEl.focus();
 });
