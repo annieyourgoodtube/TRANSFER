@@ -80,11 +80,13 @@ tr:last-child td{border-bottom:0}
 .r-v{--c:#1b3f8b;--cs:#dbe5f7}
 .r-s{--c:#1f6b4f;--cs:#d5ecdf}
 .r-p{--c:#b3261e;--cs:#f9dedc}
+.r-t{--c:#6a3fb5;--cs:#e9defa}
 .seg button.small{flex:0 0 auto;align-self:center;font-size:15px;padding:8px 14px;border-width:1.5px;border-radius:10px}
 @media (prefers-color-scheme:dark){
   .r-v{--c:#8fb4ff;--cs:#1b2947}
   .r-s{--c:#58c79b;--cs:#1f3a2f}
   .r-p{--c:#f2b8b5;--cs:#4a1f1c}
+  .r-t{--c:#c9b1f7;--cs:#2f2150}
   .seg button[aria-pressed=true]{color:#0e1512}
 }
 .scan{border:2px solid var(--c);border-top-width:8px}
@@ -135,6 +137,7 @@ tr:last-child td{border-bottom:0}
       <button type="button" class="r-v" data-role="師兄姊(志工)" aria-pressed="true">師兄姊(志工)</button>
       <button type="button" class="r-s" data-role="書記" aria-pressed="false">書記</button>
       <button type="button" class="r-p small" data-role="藥師" aria-pressed="false">藥師</button>
+      <button type="button" class="r-t small" data-role="傳送" aria-pressed="false">傳送</button>
     </div>
   </div>
 
@@ -225,7 +228,7 @@ function bulk_(data) {
       ids.push(f[0]);
       const code = decodeURIComponent(f[1]), d = new Date(Number(f[3]));
       const m = /^[A-Za-z](\d{6})(\d+(?:-\d+)*)/.exec(code);
-      const role = ({ s: '書記', v: '師兄姊(志工)', p: '藥師' })[f[2]] || '';
+      const role = ({ s: '書記', v: '師兄姊(志工)', p: '藥師', t: '傳送' })[f[2]] || '';
       rows.push([f[0], fmt_(d, 'yyyy-MM-dd'), fmt_(d, 'HH:mm:ss'), code, m ? '20' + m[1] : '', m ? m[2] : '', role, f[3]]);
     });
     if (rows.length) put_(sh, rows);
@@ -265,7 +268,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbyAmS2i72g10Py3MxnfPwuH
 (function(){
 const $ = id => document.getElementById(id);
 const p2 = n => String(n).padStart(2,'0');
-const roleCls = r => r==='書記'?'r-s':(r==='藥師'?'r-p':'r-v');
+const roleCls = r => r==='書記'?'r-s':(r==='藥師'?'r-p':(r==='傳送'?'r-t':'r-v'));
 const dayKey = d => d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
 const fmtTime = ms => { const d=new Date(ms); return p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds()); };
 const QKEY='erScanQueue.v1';
