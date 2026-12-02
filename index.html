@@ -98,6 +98,13 @@ tr:last-child td{border-bottom:0}
 </style>
 </head>
 <body>
+<div id="pop" hidden style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px">
+  <div style="background:#fff;color:#a8322a;border:6px solid #a8322a;border-radius:20px;padding:36px 44px;max-width:640px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <div style="font-size:clamp(44px,10vw,84px);font-weight:700;line-height:1.1">請再刷一次</div>
+    <div style="font-size:18px;font-weight:500;margin-top:14px;color:#333">條碼無法辨識，這筆沒有記錄</div>
+    <div id="popcode" style="font:14px monospace;margin-top:10px;color:#666;word-break:break-all"></div>
+  </div>
+</div>
 <div class="wrap">
   <header>
     <div>
@@ -129,7 +136,7 @@ tr:last-child td{border-bottom:0}
 
   <section class="card scan r-v" id="scanbox">
     <div class="now" id="now">目前身分：師兄姊(志工)</div>
-    <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="請刷入藥袋條碼（或手動輸入後按 Enter）" autofocus>
+    <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="請刷入藥袋條碼（刷完自動送出）" autofocus>
     <div class="hint">游標停在輸入框即可連續刷入；游標離開後約 2～3 秒會自動跳回。請使用英數輸入法。</div>
     <div id="last" hidden></div>
   </section>
@@ -396,7 +403,8 @@ function showRetry(code){
 }
 
 function record(code){
-  if(!parse(code)){ showRetry(code); return; }
+  if(!parse(code)){ showRetry(code); showPop(code); return; }
+  hidePop();
   const now=Date.now(), day=dayKey(new Date(now));
   if(viewDay!==day) setDay(day);
   const prev=rows().filter(r=>r.code===code);
@@ -436,6 +444,7 @@ function exportRows(sep, excel){
 codeEl.addEventListener('keydown',e=>{
   if(e.key!=='Enter' || e.isComposing) return;
   e.preventDefault();
+  clearTimeout(autoT); nKeys=0;
   const v=codeEl.value.trim().toUpperCase(); codeEl.value='';
   if(v) record(v);
 });
@@ -500,6 +509,33 @@ setInterval(()=>{ if(document.activeElement!==codeEl && Date.now()-lastOther>250
 /* 換日自動重置：畫面停在「今天」時，過了午夜自動切到新的一天（舊紀錄仍保留，可用日期查回） */
 let followToday=true;
 setInterval(()=>{ const t=dayKey(new Date()); if(followToday && viewDay!==t){ setDay(t); lastEl.hidden=true; } },20000);
+
+/* 自動送出：條碼槍快速輸入後停頓 0.25 秒就自動當作按 Enter；手動慢慢打則在內容完整且停 2.5 秒後自動送出 */
+let autoT=null, firstAt=0, nKeys=0;
+codeEl.addEventListener('input',e=>{
+  if(e.isComposing) return;
+  clearTimeout(autoT);
+  if(!codeEl.value){ nKeys=0; return; }
+  const now=Date.now();
+  if(nKeys===0) firstAt=now;
+  nKeys++;
+  const fast = nKeys>=4 && (now-firstAt)/(nKeys-1) < 60;
+  autoT=setTimeout(()=>{
+    const v=codeEl.value.trim().toUpperCase();
+    if(v && (fast || parse(v))){ codeEl.value=''; nKeys=0; record(v); }
+  }, fast?250:2500);
+});
+
+/* 無法辨識時的跳出視窗：約 2.5 秒後自動關閉，或下一次刷入時立即關閉；游標留在刷入框 */
+let popT=null;
+function hidePop(){ clearTimeout(popT); $('pop').hidden=true; }
+function showPop(code){
+  $('popcode').textContent='讀到的內容：'+code;
+  $('pop').hidden=false; clearTimeout(popT); popT=setTimeout(hidePop,2500);
+  codeEl.value=''; codeEl.focus();
+}
+$('pop').addEventListener('click',()=>{ hidePop(); codeEl.focus(); });
+codeEl.addEventListener('input',()=>{ if(codeEl.value) hidePop(); });
 
 /* ---- 啟動 ---- */
 $('day').value=viewDay;
