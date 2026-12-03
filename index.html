@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>急診藥局 第二院區身心科傳送藥品紀錄</title>
+<title>急診藥局（身心科藥品）傳送二院區 藥品刷取系統</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -67,6 +67,7 @@ th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white
 th{font-size:12px;color:var(--mute);font-weight:500;position:sticky;top:0;background:var(--card)}
 td.code{font:500 12px "JetBrains Mono",monospace;white-space:normal;word-break:break-all}
 td.t{font-variant-numeric:tabular-nums}
+td.code{display:none}
 tr:last-child td{border-bottom:0}
 .tag{font-size:11px;padding:2px 7px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
 .empty{padding:28px;text-align:center;color:var(--mute)}
@@ -94,6 +95,11 @@ tr:last-child td{border-bottom:0}
 .scan #code:focus{box-shadow:0 0 0 4px var(--cs)}
 .now{font-weight:700;color:var(--c);font-size:clamp(22px,4vw,32px);line-height:1.3}
 .rtag{font-size:12px;font-weight:500;padding:2px 9px;border-radius:999px;background:var(--cs);color:var(--c)}
+.role{flex-wrap:nowrap;gap:clamp(8px,1.6vw,16px)}
+.role span{font-size:clamp(18px,4.5vw,28px);font-weight:700;color:var(--ink);white-space:nowrap;flex:0 0 auto}
+.seg{flex:1 1 0;min-width:0;gap:clamp(6px,1.2vw,12px)}
+.seg button{min-width:0;white-space:nowrap;font-size:clamp(12px,2.6vw,24px);padding:clamp(8px,1.6vw,16px) clamp(6px,1.6vw,18px)}
+.seg button.small{font-size:clamp(12px,1.8vw,15px);padding:clamp(6px,1vw,8px) clamp(8px,1.4vw,14px)}
 [hidden]{display:none!important}
 .setup{margin-bottom:16px;border:2px solid var(--warn);background:var(--warn-bg)}
 .setup h2{margin:0 0 8px;font-size:17px;color:var(--warn)}
@@ -113,10 +119,9 @@ tr:last-child td{border-bottom:0}
 <div class="wrap">
   <header>
     <div>
-      <h1>急診藥局 第二院區身心科傳送藥品紀錄</h1>
-      <div class="sub">台中慈濟醫院 藥學部｜許文馨 藥師製作　2026.12</div>
+      <h1>急診藥局（身心科藥品）傳送二院區 藥品刷取系統</h1>
+      <div class="sub">台中慈濟醫院藥學部｜製作：許文馨藥師｜指導：陳綺華部主任、李雅蓁主任｜2026 年 12 月｜Ver. 20261203</div>
     </div>
-    <span id="status" class="pill">連線中…</span>
   </header>
 
   <section class="card setup" id="setup" hidden>
@@ -144,14 +149,14 @@ tr:last-child td{border-bottom:0}
   <section class="card scan r-v" id="scanbox">
     <div class="now" id="now">目前身份：師兄姊(志工)</div>
     <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="請刷入藥袋條碼（刷完自動送出）" autofocus>
-    <div class="hint">游標停在輸入框即可連續刷入；游標離開後約 2～3 秒會自動跳回。請使用英數輸入法。</div>
+    <div class="hint">游標停在輸入框即可連續刷入；游標離開後約 2～3 秒會自動跳回。</div>
     <div id="last" hidden></div>
   </section>
 
   <div class="bar">
     <input type="date" id="day" aria-label="日期">
     <button id="today">今天</button>
-    <div class="grow"><input type="search" id="q" placeholder="搜尋條碼／領藥號" aria-label="搜尋條碼"></div>
+    <div class="grow"><input type="search" id="q" placeholder="搜尋領藥號" aria-label="搜尋領藥號"></div>
     <button id="reload">重新整理</button>
     <button id="copy">複製</button>
     <button id="csv" class="primary">匯出 CSV</button>
@@ -160,12 +165,13 @@ tr:last-child td{border-bottom:0}
 
   <section class="card tablebox" style="margin-top:10px">
     <table>
-      <thead><tr><th>#</th><th>刷入日期時間</th><th>條碼</th><th>藥袋日期</th><th>領藥號</th><th>身份</th><th></th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>刷入日期時間</th><th>藥袋日期</th><th>領藥號</th><th>身份</th><th></th><th></th></tr></thead>
       <tbody id="tb"></tbody>
     </table>
     <div id="empty" class="empty">讀取中…</div>
   </section>
   <div class="note" id="note"></div>
+  <div style="margin-top:18px;text-align:center"><span id="status" class="pill">連線中…</span></div>
 </div>
 
 <script type="text/plain" id="gs">
